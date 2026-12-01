@@ -40,48 +40,22 @@ jobs:
       #     ssh-keyscan -p "${{ secrets.VPS_PORT }}" \
       #       "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
 
-      - name: Setup SSH
+      - name: Diagnose VPS SSH
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
         run: |
-          set -e
+          echo "Checking DNS..."
+          getent hosts "$VPS_HOST" || true
 
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
+          echo "Checking TCP connectivity..."
+          timeout 10 bash -c "echo > /dev/tcp/$VPS_HOST/$VPS_PORT" \
+            && echo "TCP connection successful" \
+            || echo "TCP connection FAILED"
 
-          if [ -z "$VPS_HOST" ]; then
-            echo "ERROR: VPS_HOST is missing"
-            exit 1
-          fi
-
-          if [ -z "$VPS_PORT" ]; then
-            echo "ERROR: VPS_PORT is missing"
-            exit 1
-          fi
-
-          if [ -z "$VPS_SSH_KEY" ]; then
-            echo "ERROR: VPS_SSH_KEY is missing"
-            exit 1
-          fi
-
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-
-          echo "Checking VPS SSH connectivity..."
-
-          ssh-keyscan -T 10 -p "$VPS_PORT" "$VPS_HOST" \
-            > ~/.ssh/known_hosts
-
-          if [ ! -s ~/.ssh/known_hosts ]; then
-            echo "ERROR: Could not retrieve VPS SSH host key"
-            exit 1
-          fi
-
-          chmod 600 ~/.ssh/known_hosts
-
-          echo "SSH host key retrieved successfully"
+          echo "Checking SSH host key..."
+          ssh-keyscan -vvv -T 10 -p "$VPS_PORT" "$VPS_HOST" \
+            2>&1 || true
 
       # 4. Check VPS before deployment
       - name: Check VPS before deployment
